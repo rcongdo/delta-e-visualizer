@@ -26,6 +26,7 @@ type LabSceneProps = {
 type SceneState = {
   camera: THREE.PerspectiveCamera;
   comparisonMesh: THREE.Mesh;
+  customStandardMesh: THREE.Mesh;
   controls: OrbitControls;
   frameId: number;
   pointsGroup: THREE.Group;
@@ -41,9 +42,9 @@ type SceneState = {
 };
 
 const axisLength = 145;
-const pointGeometry = new THREE.SphereGeometry(0.48, 16, 10);
-const comparisonGeometry = new THREE.SphereGeometry(0.72, 18, 12);
-const reproductionGeometry = new THREE.SphereGeometry(0.7, 12, 8);
+const pointGeometry = new THREE.SphereGeometry(0.336, 16, 10);
+const comparisonGeometry = new THREE.SphereGeometry(0.504, 18, 12);
+const reproductionGeometry = new THREE.SphereGeometry(0.49, 12, 8);
 
 function labToThreeColor(lab: LabColor) {
   const rgb = labToSrgb(lab);
@@ -207,6 +208,14 @@ export default function LabScene({
     const pointsGroup = new THREE.Group();
     scene.add(pointsGroup);
 
+    const customStandardMesh = new THREE.Mesh(
+      pointGeometry.clone(),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    customStandardMesh.scale.setScalar(2.2);
+    customStandardMesh.visible = false;
+    scene.add(customStandardMesh);
+
     const comparisonMesh = new THREE.Mesh(
       comparisonGeometry.clone(),
       new THREE.MeshBasicMaterial({
@@ -272,6 +281,7 @@ export default function LabScene({
     stateRef.current = {
       camera,
       comparisonMesh,
+      customStandardMesh,
       controls,
       frameId: window.requestAnimationFrame(animate),
       pointsGroup,
@@ -337,6 +347,12 @@ export default function LabScene({
       const selected = mesh.userData.colorId === selectedId;
       mesh.scale.setScalar(selected ? 2.2 : 1);
     });
+
+    state.customStandardMesh.visible = Boolean(standardLab && !selectedId);
+    if (standardLab && !selectedId) {
+      state.customStandardMesh.position.copy(labToSceneVector(standardLab));
+      (state.customStandardMesh.material as THREE.MeshBasicMaterial).color.copy(labToThreeColor(standardLab));
+    }
 
     if (!standardLab) {
       state.target.set(0, 50, 0);
