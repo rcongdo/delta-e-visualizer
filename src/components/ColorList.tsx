@@ -8,8 +8,10 @@ import { arrangeColors, type SortDirection, type SortKey, type StatusFilter } fr
 type ColorListProps = {
   colors: ResolvedColor[];
   selectedId: string | null;
+  sampleId: string | null;
   gamutResults: Map<string, GamutResult> | null;
-  onSelect: (id: string) => void;
+  onSelectStandard: (id: string) => void;
+  onSelectSample: (id: string) => void;
 };
 
 const sortOptions: Array<{ value: SortKey; label: string; needsGamut?: boolean }> = [
@@ -27,7 +29,9 @@ const statusFilters: Array<{ value: StatusFilter; label: string }> = [
   { value: "out", label: "Out" },
 ];
 
-export default function ColorList({ colors, selectedId, gamutResults, onSelect }: ColorListProps) {
+export default function ColorList({ colors, selectedId, sampleId, gamutResults, onSelectStandard, onSelectSample }: ColorListProps) {
+  const [librarySelectionId, setLibrarySelectionId] = useState<string | null>(null);
+  const librarySelection = colors.find((color) => color.id === librarySelectionId) ?? null;
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [direction, setDirection] = useState<SortDirection>("asc");
@@ -43,9 +47,10 @@ export default function ColorList({ colors, selectedId, gamutResults, onSelect }
   return (
     <section className="panel-section color-list-section" aria-labelledby="color-list-heading">
       <div className="section-heading-row">
-        <h2 id="color-list-heading">Resolved Colors</h2>
+        <h2 id="color-list-heading">Color Library</h2>
         <span>{visibleColors.length}</span>
       </div>
+      <p className="library-hint">Choose a color below, then load it as the Standard or Sample.</p>
       <label className="search-field">
         <Search aria-hidden="true" size={15} />
         <input
@@ -95,37 +100,35 @@ export default function ColorList({ colors, selectedId, gamutResults, onSelect }
           ))}
         </div>
       )}
-      <div className="color-list" role="listbox" aria-label="Resolved colors">
+      <div className="library-detail" aria-live="polite">
+        {librarySelection ? (
+          <>
+            <div className="library-detail-color">
+              <span className="library-detail-swatch" style={{ backgroundColor: librarySelection.displayRgb }} />
+              <span><strong>{librarySelection.name}</strong><small>L* {librarySelection.lab.l.toFixed(2)} · a* {librarySelection.lab.a.toFixed(2)} · b* {librarySelection.lab.b.toFixed(2)}</small></span>
+            </div>
+            <div className="library-detail-actions">
+              <button type="button" aria-label={`Load ${librarySelection.name} as standard`} onClick={() => onSelectStandard(librarySelection.id)}>{selectedId === librarySelection.id ? "Loaded as Standard" : "Load as Standard"}</button>
+              <button type="button" aria-label={`Load ${librarySelection.name} as sample`} onClick={() => onSelectSample(librarySelection.id)}>{sampleId === librarySelection.id ? "Loaded as Sample" : "Load as Sample"}</button>
+            </div>
+          </>
+        ) : <p>Select a color below to see its details and load it.</p>}
+      </div>
+      <div className="color-list" role="list" aria-label="Color Library">
         {visibleColors.map((color) => {
-          const selected = color.id === selectedId;
+          const selected = color.id === librarySelectionId;
           const result = gamutResults?.get(color.id);
-
           return (
-            <button
-              key={color.id}
-              className={`color-row${selected ? " is-selected" : ""}`}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              onClick={() => onSelect(color.id)}
-            >
-              <span className="color-swatch" style={{ background: color.displayRgb }} />
-              <span className="color-row-main">
-                <strong>{color.name}</strong>
-                <small>
-                  L {color.lab.l.toFixed(1)} · a {color.lab.a.toFixed(1)} · b {color.lab.b.toFixed(1)}
-                </small>
-              </span>
-              <span className="source-pill">{color.source}</span>
-              {result && (
-                <span className={`delta-badge status-${result.status}`} title={GAMUT_STATUS_LABELS[result.status]}>
-                  {result.achievableDeltaE.toFixed(2)}
-                </span>
-              )}
-            </button>
+            <div key={color.id} role="listitem">
+              <button type="button" className={`color-row${selected ? " is-selected" : ""}`} aria-label={`View ${color.name}`} aria-pressed={selected} onClick={() => setLibrarySelectionId(color.id)}>
+                <span className="color-swatch" style={{ background: color.displayRgb }} />
+                <span className="color-row-main"><strong>{color.name}</strong><small>L {color.lab.l.toFixed(1)} · a {color.lab.a.toFixed(1)} · b {color.lab.b.toFixed(1)}</small></span>
+                {result && <span className={`delta-badge status-${result.status}`} title={`ΔE to profile gamut: ${GAMUT_STATUS_LABELS[result.status]}`}>ΔE gamut {result.achievableDeltaE.toFixed(2)}</span>}
+              </button>
+            </div>
           );
         })}
-        {visibleColors.length === 0 && <p className="empty-list">No resolved colors match.</p>}
+        {visibleColors.length === 0 && <p className="empty-list">{colors.length === 0 ? "Import a CxF file to add colors to the library." : "No colors match your search or filter."}</p>}
       </div>
     </section>
   );

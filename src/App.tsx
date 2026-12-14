@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findClosestMatches } from "./color/closestMatches";
+import { labToCssRgb } from "./color/lab";
 import { deltaE } from "./color/deltaE";
 import { parseCxf } from "./cxf/parseCxf";
 import ColorList from "./components/ColorList";
@@ -20,15 +22,21 @@ export default function App() {
   const [formula, setFormula] = useState<DeltaEFormula>("ciede2000");
   const [tolerance, setTolerance] = useState(2);
   const [manualLabInputs, setManualLabInputs] = useState({ l: "", a: "", b: "" });
+  const [standardInputs, setStandardInputs] = useState({ l: "", a: "", b: "" });
+  const [sampleId, setSampleId] = useState<string | null>(null);
   const [showShell, setShowShell] = useState(true);
   const [pointMode, setPointMode] = useState<PointColorMode>("actual");
   const uploadSequenceRef = useRef(0);
-  const gamut = useGamutProfile(importResult.colors);
 
   const selectedColor = useMemo(
     () => importResult.colors.find((color) => color.id === selectedId) ?? null,
     [importResult.colors, selectedId],
   );
+  const standardLab = useMemo<LabColor | null>(() => {
+    const lab = { l: Number(standardInputs.l), a: Number(standardInputs.a), b: Number(standardInputs.b) };
+    return Object.values(standardInputs).every((value) => value.trim() !== "") &&
+      Object.values(lab).every(Number.isFinite) ? lab : null;
+  }, [standardInputs]);
   const manualLab = useMemo<LabColor | null>(() => {
     const lab = {
       l: Number(manualLabInputs.l),
@@ -43,17 +51,34 @@ export default function App() {
       ? lab
       : null;
   }, [manualLabInputs]);
+  // Include the editable colors in profile calculations, even when they do not come from the library.
+  const comparisonColors = useMemo(() => {
+    const existing = new Set(importResult.colors.map((color) => color.id));
+    const makeColor = (name: string, lab: LabColor | null) => {
+      if (!lab) return null;
+      let id = `__comparison_${name}_${lab.l}_${lab.a}_${lab.b}`;
+      while (existing.has(id)) id += "_";
+      existing.add(id);
+      return { id, name, lab, displayRgb: labToCssRgb(lab), source: "lab" as const };
+    };
+    return { standard: makeColor("standard", standardLab), sample: makeColor("sample", manualLab) };
+  }, [importResult.colors, standardLab, manualLab]);
+  const profileColors = useMemo(() => [
+    ...importResult.colors,
+    ...[comparisonColors.standard, comparisonColors.sample].filter((color) => color !== null),
+  ], [importResult.colors, comparisonColors]);
+  const gamut = useGamutProfile(profileColors);
   const comparisonResult = useMemo(() => {
-    if (!selectedColor || !manualLab) {
+    if (!standardLab || !manualLab) {
       return null;
     }
 
-    const value = deltaE(formula, manualLab, selectedColor.lab);
+    const value = deltaE(formula, manualLab, standardLab);
     return {
       value,
       inTolerance: value <= tolerance,
     };
-  }, [formula, manualLab, selectedColor, tolerance]);
+  }, [formula, manualLab, standardLab, tolerance]);
   const closestMatches = useMemo(
     () => (manualLab && importResult.colors.length > 0 ? findClosestMatches(importResult.colors, manualLab, formula, 3) : null),
     [formula, importResult.colors, manualLab],
@@ -71,13 +96,34 @@ export default function App() {
         : null,
     [gamutResults, pointMode],
   );
-  const selectedGamut = (selectedId && gamutResults?.get(selectedId)) || null;
+  const comparisonGamut = useMemo(() => gamut.reproductions
+    ? computeGamutResults(profileColors, gamut.reproductions, formula, tolerance) : null,
+    [profileColors, gamut.reproductions, formula, tolerance]);
+  const selectedGamut = (comparisonColors.standard && comparisonGamut?.get(comparisonColors.standard.id)) || null;
+  const sampleGamut = (comparisonColors.sample && comparisonGamut?.get(comparisonColors.sample.id)) || null;
 
   const applyImportedText = (text: string) => {
     const result = parseCxf(text);
     setImportResult(result);
     setSelectedId(result.colors[0]?.id ?? null);
+    const first = result.colors[0];
+    setStandardInputs(first ? { l: String(first.lab.l), a: String(first.lab.a), b: String(first.lab.b) } : { l: "", a: "", b: "" });
+    setSampleId(null);
   };
+
+  const selectStandard = useCallback((id: string) => {
+    const color = importResult.colors.find((candidate) => candidate.id === id);
+    if (!color) return;
+    setSelectedId(id);
+    setStandardInputs({ l: String(color.lab.l), a: String(color.lab.a), b: String(color.lab.b) });
+  }, [importResult.colors]);
+
+  const selectSample = useCallback((id: string) => {
+    const color = importResult.colors.find((candidate) => candidate.id === id);
+    if (!color) return;
+    setSampleId(id);
+    setManualLabInputs({ l: String(color.lab.l), a: String(color.lab.a), b: String(color.lab.b) });
+  }, [importResult.colors]);
 
   useEffect(() => {
     if (window.location.hash.startsWith(devFixtureHashPrefix)) {
@@ -112,6 +158,8 @@ export default function App() {
     if (!file) {
       setImportResult(emptyImportResult);
       setSelectedId(null);
+      setStandardInputs({ l: "", a: "", b: "" });
+      setSampleId(null);
       return;
     }
 
@@ -131,6 +179,8 @@ export default function App() {
         errors: [error instanceof Error ? error.message : "Unable to read file"],
       });
       setSelectedId(null);
+      setStandardInputs({ l: "", a: "", b: "" });
+      setSampleId(null);
     }
   };
 
@@ -140,6 +190,7 @@ export default function App() {
         <LabScene
           colors={importResult.colors}
           comparisonLab={manualLab}
+          standardLab={standardLab}
           selectedId={selectedId}
           formula={formula}
           tolerance={tolerance}
@@ -147,19 +198,14 @@ export default function App() {
           shell={gamut.shell}
           showShell={showShell}
           reproducedLab={selectedGamut?.reproducedLab ?? null}
-          onSelect={setSelectedId}
+          onSelect={selectStandard}
         />
-      </section>
-      <aside className="tool-panel" aria-label="Color standard controls">
-        <ControlsPanel
-          importResult={importResult}
-          selectedColor={selectedColor}
-          formula={formula}
-          tolerance={tolerance}
-          manualLabInputs={manualLabInputs}
-          comparisonResult={comparisonResult}
-          closestMatches={closestMatches}
-          gamutPanel={
+        <div className="viewer-controls">
+          <label className="viewer-import">
+            <Upload aria-hidden="true" size={16} />
+            <span>Import CxF</span>
+            <input aria-label="Import CxF" type="file" accept=".cxf,.xml,text/xml,application/xml" onChange={(event) => { void handleFileUpload(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = ""; }} />
+          </label>
             <GamutPanel
               selection={gamut.selection}
               pendingSelection={gamut.pendingSelection}
@@ -173,20 +219,39 @@ export default function App() {
               onShowShellChange={setShowShell}
               onPointModeChange={setPointMode}
             />
-          }
+        </div>
+      </section>
+      <aside className="tool-panel" aria-label="Color standard controls">
+        <ControlsPanel
+          importResult={importResult}
+          selectedColor={selectedColor}
+          standardInputs={standardInputs}
+          sampleColor={importResult.colors.find((color) => color.id === sampleId) ?? null}
+          formula={formula}
+          tolerance={tolerance}
+          manualLabInputs={manualLabInputs}
+          comparisonResult={comparisonResult}
+          closestMatches={closestMatches}
           selectedGamut={selectedGamut}
+          sampleGamut={sampleGamut}
+          standardLab={standardLab}
+          sampleLab={manualLab}
+          gamutColorSpace={gamut.info?.colorSpace ?? null}
+          gamutProfileKey={gamut.info ? `${gamut.info.name}:${JSON.stringify(gamut.selection)}` : null}
           deviceChannelNames={gamut.info?.channelNames ?? null}
-          onFileUpload={handleFileUpload}
           onFormulaChange={setFormula}
-          onManualLabChange={setManualLabInputs}
-          onSelectColor={setSelectedId}
+          onStandardChange={(inputs) => { setStandardInputs(inputs); setSelectedId(null); }}
+          onManualLabChange={(inputs) => { setManualLabInputs(inputs); setSampleId(null); }}
+          onSelectColor={selectStandard}
           onToleranceChange={setTolerance}
         />
         <ColorList
           colors={importResult.colors}
           selectedId={selectedId}
+          sampleId={sampleId}
           gamutResults={gamutResults}
-          onSelect={setSelectedId}
+          onSelectStandard={selectStandard}
+          onSelectSample={selectSample}
         />
       </aside>
     </main>

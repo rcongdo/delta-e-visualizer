@@ -427,8 +427,30 @@ button {
   background: #ffffff;
   color: #253027;
   padding: 3px 5px;
-  cursor: pointer;
   text-align: left;
+}
+
+.color-row-actions {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 6px;
+  padding: 2px 0 3px;
+}
+
+.color-row-actions button {
+  border: 1px solid #9bab9b;
+  border-radius: 5px;
+  background: #fff;
+  color: #253027;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.color-row-actions button[aria-pressed="true"] {
+  background: #315a3d;
+  border-color: #315a3d;
+  color: #fff;
 }
 
 .color-row:hover,
@@ -775,3 +797,86 @@ button {
 .match-delta.is-fail {
   color: #8c342b;
 }
+
+/* Controls remain with the three-dimensional viewer, as on the published app. */
+.viewer-controls {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+}
+.viewer-import, .viewer-gamut {
+  border: 1px solid rgba(222, 217, 202, 0.3);
+  border-radius: 7px;
+  background: rgba(20, 27, 21, 0.94);
+  color: #f5f7f1;
+  font-size: 12px;
+}
+.viewer-import {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.viewer-import input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.viewer-import:focus-within { outline: 2px solid #a5c99a; outline-offset: 2px; }
+.viewer-gamut { max-width: min(350px, 100%); padding: 7px 9px; }
+.viewer-gamut-select { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.viewer-gamut-select select { max-width: 210px; border: 1px solid #909b8c; border-radius: 5px; padding: 3px 5px; background: #fff; color: #182018; }
+.viewer-gamut .profile-meta, .viewer-gamut .gamut-legend span, .viewer-gamut .gamut-legend strong, .viewer-gamut .check-field { color: #edf1e8; }
+.viewer-gamut .issue { color: #7f2d24; }
+
+/* Contrast the reference and measured color, while preserving text labels. */
+.tool-panel { overflow-y: auto; }
+.color-card { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 7px 8px; margin-top: 6px; }
+.standard-card { background: #eef5fb; border-color: #7198b8; }
+.sample-card { background: #fff5e9; border-color: #c88b4c; }
+.standard-card h2 { color: #1a4d70; }
+.sample-card h2 { color: #77420f; }
+.panel-section .delta-label { margin-top: 6px; color: #273d4b; font-size: 11px; font-weight: 700; }
+.color-list-section { flex: 1 0 230px; }
+.library-hint { margin: 4px 0 0 !important; font-size: 11px !important; line-height: 1.3 !important; }
+.color-row-actions { grid-column: 1 / -1; padding-left: 19px; }
+.color-row-actions button { font-weight: 700; }
+
+.swatch-note { margin: 0 0 6px !important; font-size: 11px !important; }
+.swatch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.swatch-cell { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 3px 6px; align-items: center; font-size: 11px; }
+.comparison-swatch { grid-row: span 2; height: 34px; border: 1px solid #a8a8a0; border-radius: 5px; }
+.comparison-swatch.is-empty { background: repeating-linear-gradient(135deg, #eee 0 5px, #fff 5px 10px); }
+.swatch-cell small { color: #687166; font-size: 10px; }
+.library-detail { border: 1px solid #c2cdbd; background: #f2f7ef; border-radius: 7px; margin: 5px 0; padding: 7px; }
+.library-detail p { font-size: 11px; }
+.library-detail-color { display: flex; gap: 7px; align-items: center; font-size: 12px; }
+.library-detail-color span:last-child { display: grid; gap: 2px; }
+.library-detail-color small { font-size: 10px; }
+.library-detail-swatch { width: 30px; height: 30px; flex: none; border: 1px solid #a8a8a0; border-radius: 5px; }
+.library-detail-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.library-detail-actions button { background: #315a3d; color: #fff; border-radius: 5px; padding: 6px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.color-row { cursor: pointer; }
+.color-list-section { flex-basis: 330px; }
+
+/* Full-bleed rectangles share their edges; labels sit over the colors. */
+.swatch-grid { gap: 0; border: 1px solid #7c8278; }
+.swatch-cell { position: relative; display: block; min-width: 0; height: 78px; }
+.comparison-swatch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; border-radius: 0; }
+.swatch-cell strong, .swatch-cell small { position: absolute; left: 4px; z-index: 1; background: rgba(255, 255, 255, .94); color: #182018; padding: 2px 4px; line-height: 1.2; }
+.swatch-cell strong { top: 4px; }
+.swatch-cell small { bottom: 4px; font-size: 10px; }
+
+.gamut-updating { display: block; min-height: 40px; color: #5d6258; font-size: 11px; }
+
+/* Reserve the same space for the profile readout as its numbers change. */
+.gamut-detail { grid-template-columns: 10px minmax(0, 1fr) 100px; min-height: 42px; font-variant-numeric: tabular-nums; }
+.gamut-detail > span { text-align: right; }
+.gamut-detail strong { white-space: nowrap; }
+.gamut-updating { display: grid; grid-template-columns: 1fr; align-items: center; min-height: 42px; }

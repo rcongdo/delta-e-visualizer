@@ -70,10 +70,9 @@ export default function GamutPanel({
   };
 
   return (
-    <section className="panel-section" aria-labelledby="gamut-heading">
-      <h2 id="gamut-heading">Gamut Profile</h2>
-      <label className="field">
-        <span>Profile</span>
+    <section className="viewer-gamut" aria-label="Gamut">
+      <label className="viewer-gamut-select">
+        <span>Gamut</span>
         <select value={selectionValue(shown)} onChange={(event) => handleSelect(event.currentTarget.value)}>
           <option value={NONE_VALUE}>None</option>
           {GAMUT_PRESETS.map((preset) => (

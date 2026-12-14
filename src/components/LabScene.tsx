@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { labToSrgb } from "../color/lab";
@@ -10,6 +10,7 @@ import { labToSceneVector } from "./labSceneCoordinates";
 type LabSceneProps = {
   colors: ResolvedColor[];
   comparisonLab: LabColor | null;
+  standardLab: LabColor | null;
   selectedId: string | null;
   formula: DeltaEFormula;
   tolerance: number;
@@ -151,6 +152,7 @@ function makeShellGeometry(shell: GamutShell) {
 export default function LabScene({
   colors,
   comparisonLab,
+  standardLab,
   selectedId,
   formula,
   tolerance,
@@ -162,7 +164,9 @@ export default function LabScene({
 }: LabSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<SceneState | null>(null);
-  const selectedColor = useMemo(() => colors.find((color) => color.id === selectedId) ?? null, [colors, selectedId]);
+  const onSelectRef = useRef(onSelect);
+
+  useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
 
   useEffect(() => {
     if (!mountRef.current) {
@@ -246,7 +250,7 @@ export default function LabScene({
       const hit = raycaster.intersectObjects(stateRef.current?.pointMeshes ?? [], false)[0];
 
       if (hit?.object.userData.colorId) {
-        onSelect(hit.object.userData.colorId as string);
+        onSelectRef.current(hit.object.userData.colorId as string);
       }
     };
 
@@ -295,7 +299,7 @@ export default function LabScene({
       mount.removeChild(renderer.domElement);
       stateRef.current = null;
     };
-  }, [onSelect]);
+  }, []);
 
   useEffect(() => {
     const state = stateRef.current;
@@ -334,7 +338,7 @@ export default function LabScene({
       mesh.scale.setScalar(selected ? 2.2 : 1);
     });
 
-    if (!selectedColor) {
+    if (!standardLab) {
       state.target.set(0, 50, 0);
       if (state.toleranceMesh) {
         state.scene.remove(state.toleranceMesh);
@@ -344,7 +348,7 @@ export default function LabScene({
       return;
     }
 
-    const selectedPoint = labToSceneVector(selectedColor.lab);
+    const selectedPoint = labToSceneVector(standardLab);
     state.target.copy(selectedPoint);
 
     if (state.toleranceMesh) {
@@ -353,9 +357,9 @@ export default function LabScene({
     }
 
     const mesh = new THREE.Mesh(
-      makeToleranceGeometry(selectedColor.lab, formula, tolerance),
+      makeToleranceGeometry(standardLab, formula, tolerance),
       new THREE.MeshStandardMaterial({
-        color: labToThreeColor(selectedColor.lab),
+        color: labToThreeColor(standardLab),
         opacity: 0.58,
         transparent: true,
         wireframe: true,
@@ -366,7 +370,7 @@ export default function LabScene({
     );
     state.toleranceMesh = mesh;
     state.scene.add(mesh);
-  }, [formula, selectedColor, selectedId, tolerance]);
+  }, [formula, standardLab, selectedId, tolerance]);
 
   useEffect(() => {
     const state = stateRef.current;
@@ -447,13 +451,13 @@ export default function LabScene({
       return;
     }
 
-    if (!selectedColor || !reproducedLab) {
+    if (!standardLab || !reproducedLab) {
       state.reproductionLine.visible = false;
       state.reproductionMarker.visible = false;
       return;
     }
 
-    const from = labToSceneVector(selectedColor.lab);
+    const from = labToSceneVector(standardLab);
     const to = labToSceneVector(reproducedLab);
     const linePositions = state.reproductionLine.geometry.getAttribute("position") as THREE.BufferAttribute;
     linePositions.setXYZ(0, from.x, from.y, from.z);
@@ -465,7 +469,7 @@ export default function LabScene({
     state.reproductionMarker.position.copy(to);
     (state.reproductionMarker.material as THREE.MeshBasicMaterial).color.copy(labToThreeColor(reproducedLab));
     state.reproductionMarker.visible = true;
-  }, [reproducedLab, selectedColor]);
+  }, [reproducedLab, standardLab]);
 
   return (
     <div className="lab-scene" ref={mountRef}>
@@ -474,10 +478,10 @@ export default function LabScene({
         <span>a* red</span>
         <span>b* blue</span>
       </div>
-      {colors.length === 0 && (
+      {colors.length === 0 && !standardLab && (
         <div className="empty-scene">
           <span className="scene-kicker">L*a*b*</span>
-          <strong>Upload a CxF file</strong>
+          <strong>Enter a standard or import a CxF file</strong>
         </div>
       )}
     </div>

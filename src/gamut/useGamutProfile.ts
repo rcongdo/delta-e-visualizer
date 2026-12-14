@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ResolvedColor } from "../types";
 import { getGamutClient, type GamutClient } from "./gamutClient";
+import { currentReproductions } from "./currentReproductions";
 import { findPreset, presetUrl } from "./presets";
 import type { GamutShell, ProfileInfo, Reproduction } from "./types";
 
@@ -32,7 +33,13 @@ export function useGamutProfile(colors: ResolvedColor[]): GamutProfileState {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [roundTripError, setRoundTripError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [reproductions, setReproductions] = useState<Map<string, Reproduction> | null>(null);
+  const [batch, setBatch] = useState<{ profileId: number; colors: ResolvedColor[]; values: Map<string, Reproduction> } | null>(null);
+  // Keep only results computed for the current profile and exact Lab values.
+  // Unchanged library colors remain available while edited colors are recalculated.
+  const reproductions = useMemo(() => {
+    if (!loaded || !batch || batch.profileId !== loaded.profileId) return null;
+    return currentReproductions(colors, batch.colors, batch.values);
+  }, [batch, colors, loaded]);
 
   // Best effort: a failed release only means the worker keeps an unused engine.
   const releaseProfile = useCallback((profile: { client: GamutClient; profileId: number }) => {
@@ -112,7 +119,6 @@ export function useGamutProfile(colors: ResolvedColor[]): GamutProfileState {
   );
 
   useEffect(() => {
-    setReproductions(null);
     setRoundTripError(null);
     if (!loaded || colors.length === 0) {
       return;
@@ -133,7 +139,7 @@ export function useGamutProfile(colors: ResolvedColor[]): GamutProfileState {
           return;
         }
         const channels = loaded.info.channelNames.length;
-        setReproductions(
+        setBatch({ profileId: loaded.profileId, colors, values:
           new Map(
             colors.map((color, index) => [
               color.id,
@@ -147,7 +153,7 @@ export function useGamutProfile(colors: ResolvedColor[]): GamutProfileState {
               },
             ]),
           ),
-        );
+        });
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
